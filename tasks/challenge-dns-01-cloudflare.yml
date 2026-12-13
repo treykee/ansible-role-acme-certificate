@@ -6,7 +6,7 @@
   ansible.builtin.set_fact:
     _acme_txt: "{{ _acme_order.challenge_data_dns | default({}) | dict2items | subelements('value') }}"
 
-- name: "Make the TXT records {{ _challenge_action }} in Cloudflare"
+- name: "Make the Cloudflare TXT records {{ _challenge_action }}"
   community.general.cloudflare_dns:
     api_token: "{{ acme_certificate_cloudflare_api_token }}"
     zone: >-
@@ -22,9 +22,12 @@
   loop_control:
     loop_var: txt
     label: "{{ txt.0.key }}"
+  register: _acme_cf
   # A failed clean-up must not fail a run whose certificate was issued; it only
-  # leaves a stale TXT record behind.
-  ignore_errors: "{{ _challenge_action == 'absent' }}"
+  # leaves a stale TXT record behind. Creating a record must succeed.
+  failed_when:
+    - _challenge_action == 'present'
+    - _acme_cf.failed | default(false)
 
 # Ask every authoritative name server, not a cache, so the CA cannot query one
 # that has not caught up yet.

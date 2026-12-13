@@ -60,7 +60,9 @@ jobs:
       - name: Put the role on the Ansible roles path.
         run: |
           mkdir -p ~/.ansible/roles
-          fqn="$(python3 -c 'import yaml; m=yaml.safe_load(open("meta/main.yml"))["galaxy_info"]; print(m["namespace"] + "." + m["role_name"])')"
+          fqn="$(python3 -c 'import yaml
+          m = yaml.safe_load(open("meta/main.yml"))["galaxy_info"]
+          print(m["namespace"] + "." + m["role_name"])')"
           ln -sfn "${GITHUB_WORKSPACE}" ~/.ansible/roles/"${fqn}"
 
       - name: Install Ansible collection dependencies.
