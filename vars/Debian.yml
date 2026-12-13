@@ -1,0 +1,5 @@
+---
+acme_certificate_packages:
+  - ca-certificates
+  - python3-cryptography
+  - python3-dnspython

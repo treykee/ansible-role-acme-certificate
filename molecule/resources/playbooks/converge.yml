@@ -1,0 +1,25 @@
+---
+# A test container cannot complete a real ACME order: the CA would need to
+# reach it (http-01) or a real DNS zone (dns-01). The scenario therefore runs
+# everything up to the CA - input validation, prerequisites, the account key,
+# per-certificate keys and CSRs - with acme_certificate_obtain: false.
+- name: Converge
+  hosts: molecule
+  gather_facts: true
+
+  vars:
+    acme_certificate_obtain: false
+    acme_certificate_certificates:
+      - name: console
+        domains:
+          - console.example.test
+          - www.console.example.test
+      - name: legacy-rsa
+        domains:
+          - legacy.example.test
+        key_type: RSA
+        rsa_key_size: 3072
+        challenge: http-01
+
+  roles:
+    - treykee.acme_certificate

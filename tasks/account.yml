@@ -1,0 +1,23 @@
+---
+# Account management lives here rather than in acme_certificate, whose
+# 'modify_account' option is deprecated. External Account Binding is only sent
+# when credentials are configured; it is needed once, at registration.
+- name: Register or update the ACME account
+  community.crypto.acme_account:
+    acme_directory: "{{ acme_certificate_directory }}"
+    acme_version: 2
+    account_key_src: "{{ acme_certificate_account_key_path }}"
+    state: present
+    allow_creation: true
+    terms_agreed: "{{ acme_certificate_terms_agreed | bool }}"
+    contact:
+      - "mailto:{{ acme_certificate_account_email }}"
+    external_account_binding: >-
+      {{ {'kid': acme_certificate_eab_kid, 'key': acme_certificate_eab_hmac_key, 'alg': acme_certificate_eab_alg}
+         if acme_certificate_eab_kid | length > 0 else omit }}
+  register: _acme_certificate_account
+  no_log: "{{ acme_certificate_eab_hmac_key | length > 0 }}"
+
+- name: Remember the ACME account URI
+  ansible.builtin.set_fact:
+    _acme_certificate_account_uri: "{{ _acme_certificate_account.account_uri }}"

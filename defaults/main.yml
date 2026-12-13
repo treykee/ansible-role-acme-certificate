@@ -1,0 +1,113 @@
+---
+# defaults file for acme_certificate
+
+# --------------------------------------------------------------------------
+# Certificate authority
+# --------------------------------------------------------------------------
+
+# RFC 8555 directory URL. ZeroSSL by default; see 'acme_certificate_directories'
+# in vars/main.yml for Let's Encrypt (and its staging endpoint), Google and
+# Buypass.
+acme_certificate_directory: https://acme.zerossl.com/v2/DV90
+
+# You must read and accept the CA's terms of service. Registration fails until
+# this is true.
+acme_certificate_terms_agreed: false
+
+# Contact address registered with the CA (expiry notices go here).
+acme_certificate_account_email: ""
+
+# External Account Binding. Required by ZeroSSL and Google; ignored when empty.
+# ZeroSSL: https://app.zerossl.com/developer -> "Generate" EAB credentials.
+# Keep these out of version control (Ansible Vault, or a root-only vars file).
+acme_certificate_eab_kid: ""
+acme_certificate_eab_hmac_key: ""
+acme_certificate_eab_alg: HS256
+
+# --------------------------------------------------------------------------
+# Where keys and certificates live
+# --------------------------------------------------------------------------
+
+# Each certificate gets '<base_dir>/<name>/' holding privkey.pem, cert.pem,
+# chain.pem, fullchain.pem and the CSR. The account key sits at the top.
+acme_certificate_base_dir: /etc/ssl/acme
+acme_certificate_account_key_path: "{{ acme_certificate_base_dir }}/account.key"
+acme_certificate_account_key_type: ECC
+acme_certificate_account_key_curve: secp384r1
+
+# Ownership of private keys and certificates. Readable by root only unless a
+# consumer needs it (for example a group the service runs as).
+acme_certificate_owner: root
+acme_certificate_group: root
+acme_certificate_key_mode: "0600"
+acme_certificate_cert_mode: "0644"
+
+# --------------------------------------------------------------------------
+# Certificates
+# --------------------------------------------------------------------------
+
+# One entry per certificate. Only 'name' and 'domains' are required; every
+# other key falls back to the role-wide default named in the comment.
+#
+# acme_certificate_certificates:
+#   - name: console                    # directory name under base_dir
+#     domains:                         # first entry becomes the subject CN
+#       - console.example.com
+#     key_type: ECC                    # acme_certificate_key_type (ECC | RSA)
+#     key_curve: secp256r1             # acme_certificate_key_curve
+#     rsa_key_size: 2048               # acme_certificate_rsa_key_size
+#     challenge: dns-01                # acme_certificate_challenge
+#     dns_provider: cloudflare         # acme_certificate_dns_provider
+#     dns_zone: example.com            # acme_certificate_dns_zone, else derived
+#     webroot: /var/www/acme-challenge # acme_certificate_webroot (http-01)
+#     remaining_days: 30               # acme_certificate_remaining_days
+#     reload_services:                 # acme_certificate_reload_services
+#       - nginx
+acme_certificate_certificates: []
+
+acme_certificate_key_type: ECC
+acme_certificate_key_curve: secp256r1
+acme_certificate_rsa_key_size: 2048
+
+# Renew once fewer than this many days of validity remain. Run the role on a
+# schedule (cron, systemd timer, ansible-pull, AWX) more often than this.
+acme_certificate_remaining_days: 30
+
+# systemd units reloaded when any certificate is issued or renewed.
+acme_certificate_reload_services: []
+
+# --------------------------------------------------------------------------
+# Challenges
+# --------------------------------------------------------------------------
+
+# dns-01 proves control of the domain through a TXT record, so the host needs
+# no inbound access from the internet and wildcards work. http-01 serves a
+# token from '<webroot>/.well-known/acme-challenge/' on port 80, which must be
+# reachable from the internet; a web server must already be serving it.
+acme_certificate_challenge: dns-01
+acme_certificate_webroot: /var/www/acme-challenge
+
+acme_certificate_dns_provider: cloudflare
+
+# Zone that holds the _acme-challenge records. Leave empty to use the last two
+# labels of each domain (example.com for console.lan.example.com); set it for
+# multi-label suffixes such as example.co.uk.
+acme_certificate_dns_zone: ""
+
+# Cloudflare API token scoped to Zone:DNS:Edit on the zone(s) above.
+acme_certificate_cloudflare_api_token: ""
+
+# How long to wait for the TXT records to appear on every authoritative name
+# server before asking the CA to validate.
+acme_certificate_dns_propagation_timeout: 300
+acme_certificate_dns_record_ttl: 120
+
+# --------------------------------------------------------------------------
+# Behaviour
+# --------------------------------------------------------------------------
+
+acme_certificate_install_prerequisites: true
+
+# Set false to prepare keys and CSRs without contacting the CA, for example in
+# tests or on a host being staged before its DNS exists.
+acme_certificate_obtain: true

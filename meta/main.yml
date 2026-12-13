@@ -1,0 +1,46 @@
+---
+galaxy_info:
+  role_name: acme_certificate
+  namespace: treykee
+  author: "Trey Keenon"
+  description: >-
+    Obtain and renew TLS certificates from any ACME CA (ZeroSSL, Let's Encrypt,
+    Google, Buypass) using DNS-01 (Cloudflare) or HTTP-01 (webroot), with
+    External Account Binding support.
+  company: ""
+
+  license: MIT
+
+  min_ansible_version: "2.16"
+
+  platforms:
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+        - "10"
+    - name: Fedora
+      versions:
+        - all
+    - name: Debian
+      versions:
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: Alpine
+      versions:
+        - all
+
+  galaxy_tags:
+    - acme
+    - certificate
+    - letsencrypt
+    - zerossl
+    - tls
+    - ssl
+    - cloudflare
+
+dependencies: []

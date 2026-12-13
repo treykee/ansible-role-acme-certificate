@@ -1,0 +1,73 @@
+---
+name: CI
+on:   # yamllint disable-line rule:truthy
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test Python dependencies.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r venv/requirements.txt
+
+      - name: Run the offline validators.
+        run: |
+          python3 tests/validate_role.py
+
+      - name: Run yamllint and ansible-lint.
+        run: |
+          yamllint .
+          ansible-lint .
+
+  test:
+    name: Molecule test
+    runs-on: ubuntu-24.04
+    needs: lint
+    steps:
+      - name: Check out codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test Python dependencies.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r venv/requirements.txt
+
+      # Molecule resolves the role by its Galaxy name, which never matches the
+      # checkout directory name. Same trick the devcontainer's post-create uses.
+      - name: Put the role on the Ansible roles path.
+        run: |
+          mkdir -p ~/.ansible/roles
+          fqn="$(python3 -c 'import yaml; m=yaml.safe_load(open("meta/main.yml"))["galaxy_info"]; print(m["namespace"] + "." + m["role_name"])')"
+          ln -sfn "${GITHUB_WORKSPACE}" ~/.ansible/roles/"${fqn}"
+
+      - name: Install Ansible collection dependencies.
+        run: ansible-galaxy collection install -r requirements.yml
+
+      - name: Run Molecule tests.
+        run: molecule test -s pipeline
+        env:
+          PY_COLORS: "1"
+          ANSIBLE_FORCE_COLOR: "1"
