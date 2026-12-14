@@ -1,0 +1,46 @@
+---
+# Create or remove the _acme-challenge TXT records for one order, according to
+# '_challenge_action' (present | absent). challenge_data_dns maps each record
+# name to the list of values it must hold (two for example.com + *.example.com).
+- name: "Set the TXT records to {{ _challenge_action }}"
+  ansible.builtin.set_fact:
+    _acme_txt: "{{ _acme_order.challenge_data_dns | default({}) | dict2items | subelements('value') }}"
+
+- name: "Make the Cloudflare TXT records {{ _challenge_action }}"
+  community.general.cloudflare_dns:
+    api_token: "{{ acme_certificate_cloudflare_api_token }}"
+    zone: >-
+      {{ _acme_c.dns_zone if _acme_c.dns_zone | length > 0
+         else txt.0.key.split('.')[-2:] | join('.') }}
+    record: "{{ txt.0.key }}"
+    type: TXT
+    value: "{{ txt.1 }}"
+    ttl: "{{ acme_certificate_dns_record_ttl }}"
+    solo: false
+    state: "{{ _challenge_action }}"
+  loop: "{{ _acme_txt }}"
+  loop_control:
+    loop_var: txt
+    label: "{{ txt.0.key }}"
+  register: _acme_cf
+  # A failed clean-up must not fail a run whose certificate was issued; it only
+  # leaves a stale TXT record behind. Creating a record must succeed.
+  failed_when:
+    - _challenge_action == 'present'
+    - _acme_cf.failed | default(false)
+
+# Ask every authoritative name server, not a cache, so the CA cannot query one
+# that has not caught up yet.
+- name: Wait for the TXT records on the authoritative name servers
+  when: _challenge_action == 'present'
+  community.dns.wait_for_txt:
+    records:
+      - name: "{{ txt.key }}"
+        values: "{{ txt.value }}"
+        mode: superset
+    always_ask_default_resolver: false
+    timeout: "{{ acme_certificate_dns_propagation_timeout }}"
+  loop: "{{ _acme_order.challenge_data_dns | default({}) | dict2items }}"
+  loop_control:
+    loop_var: txt
+    label: "{{ txt.key }}"

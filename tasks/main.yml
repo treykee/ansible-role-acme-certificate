@@ -1,0 +1,52 @@
+---
+- name: Include OS specific variables
+  ansible.builtin.include_vars: "{{ item }}"
+  with_first_found:
+    - files:
+        - "{{ ansible_os_family }}.yml"
+    - paths:
+        - vars
+      skip: true
+
+- name: Validate the role inputs
+  ansible.builtin.include_tasks: "assert-inputs.yml"
+
+- name: Include OS specific prerequisite tasks
+  when: acme_certificate_install_prerequisites | bool
+  ansible.builtin.include_tasks: "install-prerequisites.yml"
+
+- name: Create the certificate base directory
+  ansible.builtin.file:
+    path: "{{ acme_certificate_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the ACME account key
+  community.crypto.openssl_privatekey:
+    path: "{{ acme_certificate_account_key_path }}"
+    type: "{{ acme_certificate_account_key_type }}"
+    curve: "{{ acme_certificate_account_key_curve if acme_certificate_account_key_type == 'ECC' else omit }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Register the ACME account
+  when:
+    - acme_certificate_obtain | bool
+    - acme_certificate_certificates | length > 0
+  ansible.builtin.include_tasks: "account.yml"
+
+- name: Discover installed services, so only existing consumers are reloaded
+  when: >-
+    acme_certificate_reload_services | length > 0
+    or acme_certificate_certificates | selectattr('reload_services', 'defined') | list | length > 0
+  ansible.builtin.service_facts:
+
+- name: Manage each certificate
+  ansible.builtin.include_tasks: "certificate.yml"
+  loop: "{{ acme_certificate_certificates }}"
+  loop_control:
+    loop_var: acme_cert
+    label: "{{ acme_cert.name }}"

@@ -1,0 +1,14 @@
+---
+# Reload every service that consumes a certificate issued or renewed in this
+# run. Services that are not installed (yet) are skipped rather than failing:
+# a web server installed later in the same play picks the files up on start.
+- name: Reload certificate consumers
+  ansible.builtin.service:
+    name: "{{ consumer }}"
+    state: reloaded
+  when: >-
+    (consumer ~ '.service') in (ansible_facts.services | default({}))
+    or consumer in (ansible_facts.services | default({}))
+  loop: "{{ _acme_certificate_reload_queue | default([]) }}"
+  loop_control:
+    loop_var: consumer

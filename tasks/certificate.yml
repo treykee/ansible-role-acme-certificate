@@ -1,0 +1,107 @@
+---
+# One certificate. Included once per entry in 'acme_certificate_certificates'
+# with the entry in 'acme_cert'.
+
+- name: "Resolve the settings for {{ acme_cert.name }}"
+  ansible.builtin.set_fact:
+    _acme_c:
+      name: "{{ acme_cert.name }}"
+      dir: "{{ acme_certificate_base_dir }}/{{ acme_cert.name }}"
+      domains: "{{ acme_cert.domains }}"
+      key_type: "{{ acme_cert.key_type | default(acme_certificate_key_type) }}"
+      key_curve: "{{ acme_cert.key_curve | default(acme_certificate_key_curve) }}"
+      rsa_key_size: "{{ acme_cert.rsa_key_size | default(acme_certificate_rsa_key_size) }}"
+      challenge: "{{ acme_cert.challenge | default(acme_certificate_challenge) }}"
+      dns_provider: "{{ acme_cert.dns_provider | default(acme_certificate_dns_provider) }}"
+      dns_zone: "{{ acme_cert.dns_zone | default(acme_certificate_dns_zone) }}"
+      webroot: "{{ acme_cert.webroot | default(acme_certificate_webroot) }}"
+      remaining_days: "{{ acme_cert.remaining_days | default(acme_certificate_remaining_days) }}"
+      reload_services: "{{ acme_cert.reload_services | default(acme_certificate_reload_services) }}"
+
+- name: "Create the directory for {{ acme_cert.name }}"
+  ansible.builtin.file:
+    path: "{{ _acme_c.dir }}"
+    state: directory
+    owner: "{{ acme_certificate_owner }}"
+    group: "{{ acme_certificate_group }}"
+    mode: "0755"
+
+- name: "Create the private key for {{ acme_cert.name }}"
+  community.crypto.openssl_privatekey:
+    path: "{{ _acme_c.dir }}/privkey.pem"
+    type: "{{ _acme_c.key_type }}"
+    curve: "{{ _acme_c.key_curve if _acme_c.key_type == 'ECC' else omit }}"
+    size: "{{ _acme_c.rsa_key_size | int if _acme_c.key_type == 'RSA' else omit }}"
+    owner: "{{ acme_certificate_owner }}"
+    group: "{{ acme_certificate_group }}"
+    mode: "{{ acme_certificate_key_mode }}"
+  register: _acme_key
+
+- name: "Create the certificate signing request for {{ acme_cert.name }}"
+  community.crypto.openssl_csr:
+    path: "{{ _acme_c.dir }}/request.csr"
+    privatekey_path: "{{ _acme_c.dir }}/privkey.pem"
+    common_name: "{{ _acme_c.domains | first }}"
+    subject_alt_name: "{{ _acme_c.domains | map('regex_replace', '^', 'DNS:') | list }}"
+    use_common_name_for_san: false
+    owner: "{{ acme_certificate_owner }}"
+    group: "{{ acme_certificate_group }}"
+    mode: "0644"
+  register: _acme_csr
+
+- name: "Obtain or renew the certificate for {{ acme_cert.name }}"
+  when: acme_certificate_obtain | bool
+  block:
+    # First pass: opens an order only when the certificate is missing, due for
+    # renewal, or no longer matches the key or the domain list.
+    - name: "Request a certificate order for {{ acme_cert.name }}"
+      community.crypto.acme_certificate: &order_args
+        acme_directory: "{{ acme_certificate_directory }}"
+        acme_version: 2
+        account_key_src: "{{ acme_certificate_account_key_path }}"
+        account_uri: "{{ _acme_certificate_account_uri }}"
+        modify_account: false
+        csr: "{{ _acme_c.dir }}/request.csr"
+        dest: "{{ _acme_c.dir }}/cert.pem"
+        chain_dest: "{{ _acme_c.dir }}/chain.pem"
+        fullchain_dest: "{{ _acme_c.dir }}/fullchain.pem"
+        challenge: "{{ _acme_c.challenge }}"
+        remaining_days: "{{ _acme_c.remaining_days | int }}"
+        force: "{{ _acme_key is changed or _acme_csr is changed }}"
+        owner: "{{ acme_certificate_owner }}"
+        group: "{{ acme_certificate_group }}"
+        mode: "{{ acme_certificate_cert_mode }}"
+      register: _acme_order
+
+    # A handler cannot do this: the challenge must be answered between the two
+    # acme_certificate calls, in this order, not at the end of the play.
+    - name: "Answer the challenges and finalize {{ acme_cert.name }}"  # noqa: no-handler
+      when: _acme_order is changed
+      block:
+        - name: "Publish the challenge responses for {{ _acme_c.challenge }}"
+          ansible.builtin.include_tasks: "challenge-{{ _acme_c.challenge }}-{{ _challenge_backend }}.yml"
+          vars:
+            _challenge_backend: "{{ _acme_c.dns_provider if _acme_c.challenge == 'dns-01' else 'webroot' }}"
+            _challenge_action: present
+
+        # Second pass: asks the CA to validate, then downloads the certificate.
+        - name: "Validate and download the certificate for {{ acme_cert.name }}"
+          community.crypto.acme_certificate:
+            <<: *order_args
+            data: "{{ _acme_order }}"
+          register: _acme_issued
+          notify: Reload certificate consumers
+
+        # Records which services to reload; the reload itself is the handler.
+        - name: "Queue a reload of the services that use {{ acme_cert.name }}"  # noqa: no-handler
+          when: _acme_issued is changed
+          ansible.builtin.set_fact:
+            _acme_certificate_reload_queue: >-
+              {{ (_acme_certificate_reload_queue | default([]) + _acme_c.reload_services) | unique }}
+
+      always:
+        - name: "Remove the challenge responses for {{ _acme_c.challenge }}"
+          ansible.builtin.include_tasks: "challenge-{{ _acme_c.challenge }}-{{ _challenge_backend }}.yml"
+          vars:
+            _challenge_backend: "{{ _acme_c.dns_provider if _acme_c.challenge == 'dns-01' else 'webroot' }}"
+            _challenge_action: absent

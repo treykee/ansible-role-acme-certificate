@@ -1,0 +1,21 @@
+---
+# ACME directory URLs for the CAs this role documents. Any RFC 8555 directory
+# works; these only make 'acme_certificate_directory' easier to set.
+acme_certificate_directories:
+  zerossl: https://acme.zerossl.com/v2/DV90
+  letsencrypt: https://acme-v02.api.letsencrypt.org/directory
+  letsencrypt_staging: https://acme-staging-v02.api.letsencrypt.org/directory
+  google: https://dv.acme-v02.api.pki.goog/directory
+  buypass: https://api.buypass.com/acme/directory
+
+# CAs that refuse account registration without External Account Binding.
+acme_certificate_eab_required_hosts:
+  - acme.zerossl.com
+  - dv.acme-v02.api.pki.goog
+
+acme_certificate_supported_challenges:
+  - dns-01
+  - http-01
+
+acme_certificate_supported_dns_providers:
+  - cloudflare

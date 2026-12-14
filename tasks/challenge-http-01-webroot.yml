@@ -1,0 +1,41 @@
+---
+# Write or remove the http-01 tokens under '<webroot>/.well-known/acme-challenge/'
+# according to '_challenge_action' (present | absent). Something already has to
+# serve that directory on port 80, for example treykee.nginx_reverse_proxy.
+- name: Create the ACME challenge directory
+  when: _challenge_action == 'present'
+  ansible.builtin.file:
+    path: "{{ _acme_c.webroot }}/.well-known/acme-challenge"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "Make the http-01 tokens {{ _challenge_action }}"
+  vars:
+    _http01: "{{ challenge.value['http-01'] }}"
+  ansible.builtin.copy:
+    dest: "{{ _acme_c.webroot }}/{{ _http01.resource }}"
+    content: "{{ _http01.resource_value }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - _challenge_action == 'present'
+    - "'http-01' in challenge.value"
+  loop: "{{ _acme_order.challenge_data | default({}) | dict2items }}"
+  loop_control:
+    loop_var: challenge
+    label: "{{ challenge.key }}"
+
+- name: Remove the http-01 tokens
+  when:
+    - _challenge_action == 'absent'
+    - "'http-01' in challenge.value"
+  ansible.builtin.file:
+    path: "{{ _acme_c.webroot }}/{{ challenge.value['http-01'].resource }}"
+    state: absent
+  loop: "{{ _acme_order.challenge_data | default({}) | dict2items }}"
+  loop_control:
+    loop_var: challenge
+    label: "{{ challenge.key }}"

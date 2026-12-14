@@ -1,0 +1,47 @@
+---
+- name: Verify
+  hosts: molecule
+  gather_facts: false
+
+  tasks:
+    - name: Read the account key
+      community.crypto.openssl_privatekey_info:
+        path: /etc/ssl/acme/account.key
+      register: account_key
+
+    - name: Stat the private keys
+      ansible.builtin.stat:
+        path: "/etc/ssl/acme/{{ item }}/privkey.pem"
+      loop:
+        - console
+        - legacy-rsa
+      register: privkeys
+
+    - name: Read the ECC certificate signing request
+      community.crypto.openssl_csr_info:
+        path: /etc/ssl/acme/console/request.csr
+      register: ecc_csr
+
+    - name: Read the RSA certificate signing request
+      community.crypto.openssl_csr_info:
+        path: /etc/ssl/acme/legacy-rsa/request.csr
+      register: rsa_csr
+
+    - name: Read the RSA private key
+      community.crypto.openssl_privatekey_info:
+        path: /etc/ssl/acme/legacy-rsa/privkey.pem
+      register: rsa_key
+
+    - name: Assert keys and CSRs match the configuration
+      ansible.builtin.assert:
+        that:
+          - account_key.type == 'ECC'
+          - account_key.public_data.curve == 'secp384r1'
+          - privkeys.results | map(attribute='stat.mode') | unique | list == ['0600']
+          - privkeys.results | map(attribute='stat.pw_name') | unique | list == ['root']
+          - ecc_csr.subject.commonName == 'console.example.test'
+          - ecc_csr.subject_alt_name | sort == ['DNS:console.example.test', 'DNS:www.console.example.test']
+          - rsa_csr.subject_alt_name == ['DNS:legacy.example.test']
+          - rsa_key.type == 'RSA'
+          - rsa_key.public_data.size == 3072
+        quiet: true

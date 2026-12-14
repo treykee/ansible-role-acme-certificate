@@ -1,0 +1,85 @@
+---
+- name: Assert each certificate has a name and at least one domain
+  ansible.builtin.assert:
+    that:
+      - acme_cert.name is defined
+      - acme_cert.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+      - acme_cert.domains is defined
+      - acme_cert.domains is not string
+      - acme_cert.domains | length > 0
+    fail_msg: >-
+      Every entry in 'acme_certificate_certificates' needs a 'name' (letters,
+      digits, '.', '_' or '-') and a non-empty 'domains' list. Got: {{ acme_cert }}
+    quiet: true
+  loop: "{{ acme_certificate_certificates }}"
+  loop_control:
+    loop_var: acme_cert
+    label: "{{ acme_cert.name | default('(unnamed)') }}"
+
+- name: Assert certificate names are unique
+  ansible.builtin.assert:
+    that:
+      - (acme_certificate_certificates | map(attribute='name') | list | unique | length)
+        == (acme_certificate_certificates | length)
+    fail_msg: "Two entries in 'acme_certificate_certificates' share a name."
+    quiet: true
+
+- name: Assert each certificate uses a supported challenge and DNS provider
+  vars:
+    _challenge: "{{ acme_cert.challenge | default(acme_certificate_challenge) }}"
+    _provider: "{{ acme_cert.dns_provider | default(acme_certificate_dns_provider) }}"
+  ansible.builtin.assert:
+    that:
+      - _challenge in acme_certificate_supported_challenges
+      - _challenge != 'dns-01' or _provider in acme_certificate_supported_dns_providers
+      - _challenge != 'http-01' or (acme_cert.domains | select('match', '^[*]') | list | length == 0)
+    fail_msg: >-
+      '{{ acme_cert.name }}': challenge '{{ _challenge }}' with provider '{{ _provider }}' is not
+      supported. Challenges: {{ acme_certificate_supported_challenges | join(', ') }}. DNS
+      providers: {{ acme_certificate_supported_dns_providers | join(', ') }}. Wildcard names
+      need dns-01.
+    quiet: true
+  loop: "{{ acme_certificate_certificates }}"
+  loop_control:
+    loop_var: acme_cert
+    label: "{{ acme_cert.name }}"
+
+- name: Assert the account settings needed to talk to the CA
+  when:
+    - acme_certificate_obtain | bool
+    - acme_certificate_certificates | length > 0
+  vars:
+    _directory_host: "{{ acme_certificate_directory | urlsplit('hostname') }}"
+  ansible.builtin.assert:
+    that:
+      - acme_certificate_terms_agreed | bool
+      - acme_certificate_account_email | length > 0
+      - >-
+        _directory_host not in acme_certificate_eab_required_hosts
+        or (acme_certificate_eab_kid | length > 0 and acme_certificate_eab_hmac_key | length > 0)
+    fail_msg: >-
+      Set 'acme_certificate_terms_agreed: true' after reading the CA's terms, set
+      'acme_certificate_account_email', and for {{ _directory_host }} also set
+      'acme_certificate_eab_kid' and 'acme_certificate_eab_hmac_key' (External Account
+      Binding credentials from the CA's dashboard).
+    quiet: true
+
+- name: Assert DNS provider credentials are present
+  vars:
+    _dns_certificates: >-
+      {{ acme_certificate_certificates
+         | map(attribute='challenge', default=acme_certificate_challenge) | select('equalto', 'dns-01') | list }}
+    _cloudflare_in_use: >-
+      {{ acme_certificate_certificates
+         | map(attribute='dns_provider', default=acme_certificate_dns_provider) | select('equalto', 'cloudflare')
+         | list | length > 0 }}
+  when:
+    - acme_certificate_obtain | bool
+    - _dns_certificates | length > 0
+  ansible.builtin.assert:
+    that:
+      - not (_cloudflare_in_use | bool) or acme_certificate_cloudflare_api_token | length > 0
+    fail_msg: >-
+      dns-01 via Cloudflare needs 'acme_certificate_cloudflare_api_token': an API token with
+      Zone:DNS:Edit on the zone. Keep it in Ansible Vault or a root-only vars file.
+    quiet: true

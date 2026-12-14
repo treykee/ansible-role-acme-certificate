@@ -1,0 +1,49 @@
+---
+# Ansible-native configuration: no driver plugin, no 'platforms'. Instances are
+# ordinary inventory hosts created by 'resources/playbooks/create.yml' with
+# containers.podman.
+ansible:
+  cfg:
+    defaults:
+      deprecation_warnings: false
+      callbacks_enabled: profile_tasks
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/..:${HOME}/.ansible/roles"
+  executor:
+    args:
+      ansible_playbook:
+        - "--inventory=${MOLECULE_SCENARIO_DIRECTORY}/inventory/"
+  playbooks:
+    create: ../resources/playbooks/create.yml
+    destroy: ../resources/playbooks/destroy.yml
+    converge: ../resources/playbooks/converge.yml
+    verify: ../resources/playbooks/verify.yml
+
+# 'molecule login' defaults to an ssh command template, which cannot work for
+# instances reached over containers.podman.podman - it would interpolate an
+# {address}/{user}/{port} that no such host has. Point it at podman exec
+# instead; {instance} is the inventory host name, which is also the container
+# name created by resources/playbooks/create.yml.
+driver:
+  name: default
+  options:
+    login_cmd_template: >-
+      podman exec -it -e COLUMNS={columns} -e LINES={lines} {instance} bash
+
+dependency:
+  name: galaxy
+  options:
+    requirements-file: "${MOLECULE_PROJECT_DIRECTORY}/requirements.yml"
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy
