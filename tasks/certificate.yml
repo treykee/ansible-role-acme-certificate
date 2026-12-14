@@ -68,9 +68,6 @@
         challenge: "{{ _acme_c.challenge }}"
         remaining_days: "{{ _acme_c.remaining_days | int }}"
         force: "{{ _acme_key is changed or _acme_csr is changed }}"
-        owner: "{{ acme_certificate_owner }}"
-        group: "{{ acme_certificate_group }}"
-        mode: "{{ acme_certificate_cert_mode }}"
       register: _acme_order
 
     # A handler cannot do this: the challenge must be answered between the two
@@ -105,3 +102,19 @@
           vars:
             _challenge_backend: "{{ _acme_c.dns_provider if _acme_c.challenge == 'dns-01' else 'webroot' }}"
             _challenge_action: absent
+
+# acme_certificate takes no owner/group/mode, so set them once the files exist.
+- name: Set ownership and mode of the certificate files for {{ acme_cert.name }}
+  when: acme_certificate_obtain | bool
+  ansible.builtin.file:
+    path: "{{ _acme_c.dir }}/{{ cert_file }}"
+    owner: "{{ acme_certificate_owner }}"
+    group: "{{ acme_certificate_group }}"
+    mode: "{{ acme_certificate_cert_mode }}"
+    state: file
+  loop:
+    - cert.pem
+    - chain.pem
+    - fullchain.pem
+  loop_control:
+    loop_var: cert_file
