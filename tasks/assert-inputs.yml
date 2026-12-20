@@ -83,3 +83,35 @@
       dns-01 via Cloudflare needs 'acme_certificate_cloudflare_api_token': an API token with
       Zone:DNS:Edit on the zone. Keep it in Ansible Vault or a root-only vars file.
     quiet: true
+
+# Cloudflare rejects a malformed Authorization header with the unhelpful
+# "code 6111: Invalid format for Authorization header" - most often because the
+# Global API Key (37 hex characters) was pasted instead of an API token. Catch
+# that here, before an ACME order is opened.
+- name: Assert the Cloudflare credential is an API token
+  when:
+    - acme_certificate_obtain | bool
+    - _dns_certificates | length > 0
+    - _cloudflare_in_use | bool
+  vars:
+    _dns_certificates: >-
+      {{ acme_certificate_certificates
+         | map(attribute='challenge', default=acme_certificate_challenge) | select('equalto', 'dns-01') | list }}
+    _cloudflare_in_use: >-
+      {{ acme_certificate_certificates
+         | map(attribute='dns_provider', default=acme_certificate_dns_provider) | select('equalto', 'cloudflare')
+         | list | length > 0 }}
+  ansible.builtin.assert:
+    that:
+      - _acme_certificate_cloudflare_token is not match('^[0-9a-fA-F]{37}$')
+      - _acme_certificate_cloudflare_token.split() | length == 1
+      - _acme_certificate_cloudflare_token is not search('["“”‘’]')
+    fail_msg: >-
+      'acme_certificate_cloudflare_api_token' does not look like a Cloudflare API token
+      ({{ _acme_certificate_cloudflare_token | length }} characters after trimming).
+      {{ 'It is 37 hexadecimal characters, which is the Global API Key: that cannot be used here.'
+         if _acme_certificate_cloudflare_token is match('^[0-9a-fA-F]{37}$')
+         else 'It contains spaces, line breaks or quote characters.' }}
+      Create a token under My Profile > API Tokens with Zone > DNS > Edit on the zone and
+      put it on one line: acme_certificate_cloudflare_api_token: "<token>"
+    quiet: true

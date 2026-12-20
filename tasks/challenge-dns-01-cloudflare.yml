@@ -8,7 +8,7 @@
 
 - name: "Make the Cloudflare TXT records {{ _challenge_action }}"
   community.general.cloudflare_dns:
-    api_token: "{{ acme_certificate_cloudflare_api_token }}"
+    api_token: "{{ _acme_certificate_cloudflare_token }}"
     zone: >-
       {{ _acme_c.dns_zone if _acme_c.dns_zone | length > 0
          else txt.0.key.split('.')[-2:] | join('.') }}

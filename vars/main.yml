@@ -19,3 +19,9 @@ acme_certificate_supported_challenges:
 
 acme_certificate_supported_dns_providers:
   - cloudflare
+
+# The Cloudflare token as sent: surrounding whitespace (a trailing newline from
+# a YAML block scalar, say) and a pasted "Bearer " prefix are removed, since
+# either makes Cloudflare reject the header with error 6111.
+_acme_certificate_cloudflare_token: >-
+  {{ acme_certificate_cloudflare_api_token | trim | regex_replace('^[Bb]earer +', '') }}
