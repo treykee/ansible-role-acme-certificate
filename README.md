@@ -104,7 +104,10 @@ EAB key is set, and `community.general.cloudflare_dns` hides its token.
 
 Create an API token (not the global key) at *My Profile › API Tokens* with
 **Zone › DNS › Edit**, limited to the zone you are issuing for. The record
-names come from the CA (`_acme-challenge.<domain>`); the zone defaults to the
+names come from the CA (`_acme-challenge.<domain>`). The role trims stray
+whitespace and a pasted `Bearer ` prefix, and stops before opening an order if
+the value is the Global API Key (37 hex characters), which Cloudflare rejects
+with error 6111. The zone defaults to the
 last two labels of each domain, so set `acme_certificate_dns_zone` for
 suffixes like `co.uk`.
 
